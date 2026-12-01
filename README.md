@@ -143,6 +143,17 @@ npm test -- --listTests
 ```powershell
 npm test
 ```
+
+### Xem và gửi file báo cáo kết quả
+
+Sau mỗi lần chạy `npm test` hoặc chạy riêng từng tuần, hệ thống xuất 3 file báo cáo vào `reports/<MAYDAY_TEST_TARGET_NAME>/<thời-gian>/`. Tên target lấy từ `.env.test` hoặc biến môi trường và được làm sạch ký tự; nếu không đặt, thư mục dùng tên `local-target`.
+
+- `report.html`: Mở bằng trình duyệt để xem danh sách test case Pass/Fail và chi tiết lỗi.
+- `test-summary.csv`: Mở bằng Excel để lọc các dòng có `Status = FAILED` và đối chiếu `Test_Case_ID` với workbook.
+- `raw-result.json`: Thống kê tổng kết và danh sách case lỗi để gửi QA đối chiếu.
+
+Các file báo cáo được loại khỏi Git.
+
 ---
 
 ## 6. Phạm vi test hiện có
@@ -222,3 +233,12 @@ Các suite chưa được chạy với API thật vì cần URL backend, databas
 5. Đọc response code/assertion lỗi như sai khác API contract; không “sửa” expected chỉ để làm test pass nếu chưa đối chiếu workbook/spec.
 
 Không chạy suite trên production hoặc database dùng chung.
+
+---
+
+## 11. Quy trình theo dõi lỗi từ báo cáo
+
+1. Lọc các dòng `FAILED` trong `test-summary.csv`, rồi đối chiếu mã lỗi, expected/actual và chi tiết trong `report.html` hoặc `raw-result.json`.
+2. Gom các test case có cùng nguyên nhân vào một GitHub Issue cho đội backend; ghi `Test_Case_ID`, endpoint, mã `body.code` kỳ vọng/thực tế và đính kèm bằng chứng.
+3. Theo dõi tổng quan trong Google Sheets hoặc Excel với các cột: `Bug_ID`, `Nhóm_BE`, `Tuần`, `Test_Case_ID`, `Endpoint`, `Mô_tả_lỗi`, `Severity`, `Trạng_thái`, `Commit_Fix`.
+4. Quản lý vòng đời `Open` → `In Progress` → `Retest` → `Closed`. Khi retest, chạy lại suite tuần tương ứng; chỉ đóng Issue khi mọi case liên quan đều `PASSED`.

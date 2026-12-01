@@ -2,7 +2,7 @@
 
 Tài liệu dành cho các đội **Backend Node.js** muốn chạy bộ kiểm thử API của dự án Mayday trên backend của mình. Bộ test dùng **Jest + Supertest**, gửi request HTTP tới service đang chạy và không import mã nguồn backend.
 
-> **Phạm vi hiện tại:** 1.606 test case thuộc Week 1–9. Week 10 chưa được chuyển đổi.
+> **Phạm vi hiện tại:** 1.728 test case thuộc Week 1–10.
 
 ---
 
@@ -12,7 +12,7 @@ Bộ test chạy theo kiểu **black-box API testing**: mỗi backend chỉ cầ
 
 1. **Không chạy mock hoặc app giả lập**
    - Bộ test không dùng `app.js`, không tự khởi động server và không truy cập trực tiếp database trong các test script.
-   - `npm test` là lệnh duy nhất để chạy các suite hiện có.
+   - Bộ test chỉ gửi HTTP tới backend đang chạy; Jest không tự khởi động server.
 
 2. **Có các bước chặn trước khi gửi request**
    - Phải khai báo rõ URL, hostname xác nhận, môi trường test, tên database test và đường dẫn adapter.
@@ -36,6 +36,7 @@ Bộ test chạy theo kiểu **black-box API testing**: mỗi backend chỉ cầ
 Trước khi chạy, cần có:
 
 - **Node.js 18 trở lên** và npm.
+- Dependency được cài bằng `npm ci` (bao gồm dotenv để đọc file cấu hình).
 - Backend của đội đang chạy tại URL có thể truy cập từ máy chạy test.
 - Một **database test riêng biệt**, đã chạy các migration/seed cần thiết.
 - Adapter riêng của backend, có thể xác minh database và dọn dữ liệu do suite tạo.
@@ -63,42 +64,34 @@ npm ci
 
 Xem [adapter.example.js](./tests/integration/adapters/adapter.example.js) để biết danh sách hàm và hợp đồng cần triển khai. Adapter là phần phụ thuộc vào database/schema của từng nhóm; test script vẫn chỉ gọi backend qua HTTP.
 
-Adapter mẫu hiện là các hàm placeholder có chủ ý và sẽ báo lỗi cho đến khi nhóm backend triển khai. Tối thiểu, adapter phải xác minh database test, đọc role ID thực tế, promote tài khoản suite vừa đăng ký, xóa chính xác tài khoản/fixture theo quyền sở hữu và khôi phục các test hook sau khi chạy.
+`adapter.example.js` mô tả hợp đồng; mỗi backend cần triển khai adapter riêng theo cách kết nối của mình (MySQL, PostgreSQL hoặc Supabase). Adapter phải xác minh database test, đọc role ID thực tế, promote tài khoản suite vừa đăng ký, xóa chính xác tài khoản/fixture theo quyền sở hữu và khôi phục các test hook sau khi chạy. Các suite chỉ kiểm tra những method thuộc tuần đang chạy.
+
+Sau khi cấu hình target, chạy `npm run check:adapter` để xác minh kết nối database và role IDs trước khi chạy suite.
 
 ---
 
 ## 4. Cấu hình target của từng nhóm
 
-Runner hiện đọc cấu hình từ **environment variables**; chưa dùng `.env.test`. Hãy mở PowerShell tại thư mục repository và cấu hình URL, database cùng adapter cho backend cần test.
+Runner tự nạp `.env.test` từ thư mục repository. Hãy sao chép [.env.test.example](./.env.test.example) thành `.env.test`, rồi chỉnh cấu hình target một lần. File `.env.test` đã được ignore bởi Git; không commit secrets.
 
 ### Backend local
 
+Trong PowerShell:
+
 ```powershell
-$env:MAYDAY_TEST_TARGET_NAME = "backend-group-a-local"
-$env:MAYDAY_TEST_BASE_URL = "http://127.0.0.1:3000"
-$env:MAYDAY_TEST_CONFIRM_HOST = "127.0.0.1"
-$env:MAYDAY_TEST_ENV = "1"
-$env:MAYDAY_TEST_DB = "1"
-$env:MAYDAY_TEST_DB_NAME = "mayday_test"
-$env:MAYDAY_TEST_ADAPTER = "C:\path\to\backend\mayday-test-adapter.js"
+Copy-Item .env.test.example .env.test
 ```
+
+Sau đó sửa `MAYDAY_TEST_BASE_URL`, `MAYDAY_TEST_CONFIRM_HOST`, `MAYDAY_TEST_DB_NAME` và `MAYDAY_TEST_ADAPTER` trong `.env.test`.
 
 ### Backend trên môi trường deploy
 
-```powershell
-$env:MAYDAY_TEST_TARGET_NAME = "backend-group-a"
-$env:MAYDAY_TEST_BASE_URL = "https://<host-deploy-cua-nhom>"
-$env:MAYDAY_TEST_CONFIRM_HOST = "<host-deploy-cua-nhom>"
-$env:MAYDAY_TEST_ENV = "1"
-$env:MAYDAY_TEST_DB = "1"
-$env:MAYDAY_TEST_DB_NAME = "mayday_test"
-$env:MAYDAY_TEST_ADAPTER = "C:\path\to\backend\mayday-test-adapter.js"
-```
+Với deploy target, điền URL HTTPS và hostname tương ứng vào `.env.test`. CI/CD vẫn có thể đặt environment variables; giá trị của hệ thống được ưu tiên hơn `.env.test`.
 
 ### Lưu ý cấu hình
 
 - Thay `MAYDAY_TEST_BASE_URL`, `MAYDAY_TEST_CONFIRM_HOST`, `MAYDAY_TEST_DB_NAME` và `MAYDAY_TEST_ADAPTER` theo đúng target của nhóm.
-- `MAYDAY_TEST_ADAPTER` phải là đường dẫn tuyệt đối tới adapter đã triển khai.
+- `MAYDAY_TEST_ADAPTER` có thể là đường dẫn tương đối tính từ thư mục repository hoặc đường dẫn tuyệt đối.
 - `MAYDAY_TEST_CONFIRM_HOST` phải khớp chính xác hostname trong URL.
 - `MAYDAY_TEST_DB_NAME` phải là database test riêng và tên phải chứa `test` (ví dụ `mayday_test`).
 - Backend deploy ngoài loopback bắt buộc dùng HTTPS; URL không được có path, query, fragment hoặc username/password.
@@ -108,29 +101,48 @@ $env:MAYDAY_TEST_ADAPTER = "C:\path\to\backend\mayday-test-adapter.js"
 
 ## 5. Các lệnh chạy test
 
+### Kiểm tra adapter trước khi chạy
+
+```powershell
+npm run check:adapter
+```
+
+Lệnh này xác minh adapter kết nối đúng database test và trả về role IDs hợp lệ.
+
+### Chạy nhanh các luồng chính (smoke)
+
+```powershell
+npm run test:smoke
+```
+
+Chạy case `-01` đầu tiên của mỗi nhóm API trong các suite để kiểm tra nhanh luồng chính.
+
+### Chạy riêng từng tuần
+
+```powershell
+npm run test:w1
+npm run test:w2
+npm run test:w3
+npm run test:w4
+npm run test:w5
+npm run test:w6
+npm run test:w7
+npm run test:w8
+npm run test:w9
+npm run test:w10
+```
+
 ### Liệt kê các suite Jest nhận diện được
 
 ```powershell
 npm test -- --listTests
 ```
 
-### Chạy toàn bộ suite hiện có
+### Chạy toàn bộ suite hồi quy
 
 ```powershell
 npm test
 ```
-
-### Chạy một tuần cụ thể
-
-Truyền đường dẫn suite qua Jest:
-
-```powershell
-npm test -- --runTestsByPath tests/integration/week1/auth.integration.js
-npm test -- --runTestsByPath tests/integration/week2/users.integration.js
-```
-
-Thay đường dẫn tương ứng để chạy tuần khác. Các biến môi trường và adapter vẫn bắt buộc cho mọi lệnh test.
-
 ---
 
 ## 6. Phạm vi test hiện có
@@ -146,7 +158,8 @@ Thay đường dẫn tương ứng để chạy tuần khác. Các biến môi t
 | 7 | [medical-records-answers-status-history.integration.js](./tests/integration/week7/medical-records-answers-status-history.integration.js) | 115 | Answers, trạng thái và lịch sử |
 | 8 | [lesion-episodes-locations.integration.js](./tests/integration/week8/lesion-episodes-locations.integration.js) | 206 | Lesions, episodes, locations |
 | 9 | [image-attachments-lesion-photos-uas7.integration.js](./tests/integration/week9/image-attachments-lesion-photos-uas7.integration.js) | 302 | Upload, attachments, lesion photos, UAS7 |
-| **Tổng** |  | **1.606** | Đối chiếu ID và mã expected theo workbook |
+| 10 | [prescriptions-lab-results-notifications.integration.js](./tests/integration/week10/prescriptions-lab-results-notifications.integration.js) | 122 | Đơn thuốc, phiếu xét nghiệm, kết quả xét nghiệm, FCM token và thông báo |
+| **Tổng** |  | **1.728** | Đối chiếu ID và mã expected theo workbook |
 
 ---
 
@@ -162,16 +175,21 @@ Hợp đồng đầy đủ nằm trong [adapter.example.js](./tests/integration/
 
 Mọi hàm nhận `expectedDatabaseName`. Cách kết nối thực tế và xác minh đúng database là trách nhiệm của adapter. Các hook cleanup phải nhận và xóa đúng ID/token được suite truyền vào; không được xóa theo điều kiện rộng như “mọi user test” nếu không có giới hạn ownership rõ ràng.
 
+Adapter theo từng đội có thể dùng MySQL, PostgreSQL hoặc Supabase; bộ test không ép buộc một driver hay cách kết nối cụ thể.
+
 ---
 
 ## 8. Lưu ý từ workbook và giả định API
 
 - **Week 4:** một số test template dùng `999999999` làm mã không tồn tại dù có thể không hợp lệ theo format code. Trước khi PUT/DELETE sentinel, suite kiểm tra GET trả `9992`.
+- **Week 4 W4-TDL-04:** workbook ghi expected `9992` cho lần xóa template vừa tạo, nhưng case thực hiện xóa thành công; suite kiểm tra lần xóa trả `1000`, còn section/question sau cascade trả `9992`.
+- **Week 4 W4-RST-04:** schema đặt unique theo chi nhánh và tên phòng, nên tạo phòng cùng tên ở khoa khác trong cùng chi nhánh kỳ vọng `9996` (trùng dữ liệu), dù workbook ghi `1000`.
 - **Week 5:** `{id}` của question được hiểu là `question_id` dạng chuỗi; option IDs do backend cấp. Case missing-resource dùng fixture suite tự tạo rồi xóa.
 - **Week 6:** W6-MCR-02 xác minh answers qua `GET /api/medical_records/{id}/answers` (route được lập lịch ở Week 7). W6-MRL-14 giữ expected `1003` trong cột G cho `patient_id` sai kiểu và kiểm tra riêng SQL-like `status` trả `1004`.
 - **Week 7:** W7-MAS-16 giữ mã expected `1004` theo cột G, dù quy tắc chung về giới hạn request có thể được hiểu là `1009`.
 - **Week 8:** dùng template fixture từ Week 7 và một số GET của Week 9 để kiểm tra cascade delete. Backend cần có các route đọc liên quan; delete kỳ vọng `1000`, GET tài nguyên đã xóa kỳ vọng `9992`.
 - **Week 9:** upload một ảnh dùng field `file`, nhiều ảnh dùng `images[]`; tên field nhiều ảnh là giả định vì workbook không quy định rõ. ATU-15 bật test hook MinIO failure, kỳ vọng `1007`, rồi tắt hook trong `finally`. Các route ATV/PHX chỉ xác nhận HTTP 200.
+- **Fault-injection:** `MAYDAY_TEST_ENABLE_HOOKS=0` mặc định skip W1-FPW-09 (lỗi nhà cung cấp OTP) và W9-ATU-15 (MinIO failure). Chỉ đặt `1` khi backend đã triển khai các hook tương ứng; adapter phải cung cấp method hook cho suite đó.
 
 Các suite chưa được chạy với API thật vì cần URL backend, database test riêng và adapter đã triển khai.
 
@@ -184,22 +202,23 @@ Các suite chưa được chạy với API thật vì cần URL backend, databas
 | `Set MAYDAY_TEST_BASE_URL...` | Chưa cấu hình URL backend | Đặt `MAYDAY_TEST_BASE_URL` tới service đang chạy |
 | `set MAYDAY_TEST_ENV=1 and MAYDAY_TEST_DB=1` | Thiếu cờ xác nhận môi trường test | Chỉ đặt hai biến bằng `1` sau khi chắc chắn target dùng database test |
 | `MAYDAY_TEST_DB_NAME must identify an isolated test database...` | Tên database thiếu `test` hoặc không phải DB riêng | Dùng database test chuyên biệt, ví dụ `mayday_test` |
-| `MAYDAY_TEST_ADAPTER must be an absolute path...` | Chưa đặt adapter hoặc đường dẫn không tuyệt đối | Đặt đường dẫn tuyệt đối tới adapter đã triển khai |
+| `Set MAYDAY_TEST_ADAPTER...` | Chưa đặt adapter hoặc đường dẫn sai | Đặt đường dẫn tương đối từ repository hoặc đường dẫn tuyệt đối tới adapter |
 | `Set MAYDAY_TEST_CONFIRM_HOST...` | Host xác nhận không khớp URL | Đặt bằng chính xác hostname của `MAYDAY_TEST_BASE_URL` |
 | `Deployment targets must use HTTPS...` | Target deploy dùng HTTP | Dùng HTTPS; HTTP chỉ dùng được với loopback local |
 | `MAYDAY_TEST_BASE_URL must contain only the origin...` | URL có thêm path, query, fragment hoặc credentials | Chỉ đặt scheme + hostname + port |
 | Adapter không xác nhận test database | Adapter chưa kiểm tra đúng database thực tế | Hoàn thiện `assertTestDatabase()` trước khi chạy suite |
 | `ECONNREFUSED` / timeout | Backend chưa chạy, sai port hoặc không truy cập được | Khởi động service, kiểm tra URL/port/firewall |
 | `The target adapter must implement ...()` | Adapter thiếu hook mà suite cần | Bổ sung hook tương ứng từ `adapter.example.js` |
+| Case fault-injection bị skip | `MAYDAY_TEST_ENABLE_HOOKS=0` hoặc chưa đặt | Triển khai và kiểm tra hook phía backend, sau đó đặt `MAYDAY_TEST_ENABLE_HOOKS=1` trong `.env.test` |
 
 ---
 
 ## 10. Cách phối hợp với đội Backend
 
 1. Đội backend tạo database test riêng, chạy migration/seed và khởi động service.
-2. Triển khai adapter theo schema/database của đội; xác minh DB trước khi thay đổi fixture.
-3. Cấu hình target bằng các biến ở mục 4, sau đó chạy một suite riêng trước.
-4. Khi suite riêng ổn, chạy `npm test` để chạy toàn bộ các tuần hiện có.
+2. Triển khai adapter theo database/schema của đội; chạy `npm run check:adapter` để kiểm tra DB và role IDs.
+3. Cấu hình `.env.test`, sau đó chạy `npm run test:smoke` hoặc tuần đang phát triển.
+4. Khi suite riêng ổn, chạy `npm test` để chạy toàn bộ 10 tuần.
 5. Đọc response code/assertion lỗi như sai khác API contract; không “sửa” expected chỉ để làm test pass nếu chưa đối chiếu workbook/spec.
 
 Không chạy suite trên production hoặc database dùng chung.

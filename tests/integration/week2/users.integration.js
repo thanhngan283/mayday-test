@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -272,7 +273,7 @@ async function api(method, endpoint, body, {
         endpoint === '/api/admin/users') && body) {
         trackPhone(body.phone, trackScope);
     }
-    if (endpoint === '/api/roles' && body?.name && body.name.startsWith('qa_')) {
+    if (endpoint === '/api/roles' && typeof body?.name === 'string' && body.name.startsWith('qa_')) {
         trackRole(body.name, trackScope);
     }
     let call = request(config.baseUrl)[method.toLowerCase()](endpoint);
@@ -471,6 +472,11 @@ async function cleanupSetups() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'prepareStaffFixture',
+        'getExpiredToken', 'deleteUser', 'deleteTestRole', 'promoteUser',
+        'cleanupTestFixtures', 'prepareUserWithLinkedData'
+    ]);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);

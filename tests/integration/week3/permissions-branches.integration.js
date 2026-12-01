@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -425,6 +426,11 @@ async function cleanupCase() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'prepareStaffFixture',
+        'getExpiredToken', 'deleteUser', 'cleanupWeek3Resources', 'promoteUser',
+        'cleanupTestFixtures', 'restoreRolePermission', 'prepareBranchDependencies'
+    ]);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);

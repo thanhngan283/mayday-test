@@ -1,4 +1,7 @@
 const path = require('node:path');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env.test'), quiet: true });
 
 function loadIntegrationConfig(env = process.env) {
     if (!env.MAYDAY_TEST_BASE_URL) {
@@ -13,8 +16,13 @@ function loadIntegrationConfig(env = process.env) {
         throw new Error('MAYDAY_TEST_DB_NAME must identify an isolated test database whose name contains "test".');
     }
 
-    if (!env.MAYDAY_TEST_ADAPTER || !path.isAbsolute(env.MAYDAY_TEST_ADAPTER)) {
-        throw new Error('MAYDAY_TEST_ADAPTER must be an absolute path to the backend-specific test adapter.');
+    if (!env.MAYDAY_TEST_ADAPTER) {
+        throw new Error('Set MAYDAY_TEST_ADAPTER to the backend-specific test adapter.');
+    }
+
+    const hooksEnabled = env.MAYDAY_TEST_ENABLE_HOOKS || '0';
+    if (!['0', '1'].includes(hooksEnabled)) {
+        throw new Error('MAYDAY_TEST_ENABLE_HOOKS must be 0 or 1.');
     }
 
     let url;
@@ -42,7 +50,8 @@ function loadIntegrationConfig(env = process.env) {
         baseUrl: url.origin,
         databaseName: env.MAYDAY_TEST_DB_NAME,
         targetName: env.MAYDAY_TEST_TARGET_NAME || url.hostname,
-        adapterPath: path.resolve(env.MAYDAY_TEST_ADAPTER)
+        adapterPath: path.resolve(process.cwd(), env.MAYDAY_TEST_ADAPTER),
+        hooksEnabled: hooksEnabled === '1'
     };
 }
 

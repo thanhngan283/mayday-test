@@ -125,6 +125,26 @@ async function cleanupWeek8Fixtures({ fixtureIds, expectedDatabaseName }) {
     throw new Error(`Implement exact, idempotent Week 8 fixture cleanup in ${expectedDatabaseName} for ${fixtureIds.length} suite-owned fixtures.`);
 }
 
+async function prepareWeek10Fixtures({ uniquePrefix, expectedDatabaseName }) {
+    throw new Error(`Implement isolated Week 10 template/prescription/lab fixtures in ${expectedDatabaseName} using prefix ${uniquePrefix}; do not create accounts or records.`);
+}
+
+async function prepareWeek10MedicalRecord({
+    uniquePrefix, patientId, templateId, status, assignedDoctorId, expectedDatabaseName
+}) {
+    throw new Error(`Implement an isolated Week 10 medical-record fixture in ${expectedDatabaseName} (${uniquePrefix}, patient ${patientId}, template ${templateId}, status ${status}, doctor ${assignedDoctorId}).`);
+}
+
+async function prepareWeek10LabResult({
+    labRequestItemId, resultValue, concludedBy, resultNote, expectedDatabaseName
+}) {
+    throw new Error(`Implement an isolated lab-result fixture in ${expectedDatabaseName} for item ${labRequestItemId}.`);
+}
+
+async function cleanupWeek10Fixtures({ fixtureIds, expectedDatabaseName }) {
+    throw new Error(`Implement exact, idempotent Week 10 fixture cleanup in ${expectedDatabaseName} for ${fixtureIds.length} suite-owned fixtures.`);
+}
+
 async function setMinioFailure({ enabled, expectedDatabaseName }) {
     throw new Error(`Implement the test-only MinIO failure hook in ${expectedDatabaseName} (enabled: ${enabled}).`);
 }
@@ -162,6 +182,10 @@ module.exports = {
     cleanupWeek7Fixtures,
     prepareWeek8LesionPhoto,
     cleanupWeek8Fixtures,
+    prepareWeek10Fixtures,
+    prepareWeek10MedicalRecord,
+    prepareWeek10LabResult,
+    cleanupWeek10Fixtures,
     setMinioFailure,
     cleanupTestFixtures,
     resetTestHooks

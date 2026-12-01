@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -346,6 +347,13 @@ async function createExpiredToken(account) {
 }
 
 beforeAll(async () => {
+    const requiredMethods = [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'prepareStaffFixture', 'getOtp', 'deleteUser', 'getExpiredToken',
+        'cleanupTestFixtures', 'setUserActive', 'softDeleteUser', 'advanceTestClock'
+    ];
+    if (config.hooksEnabled) requiredMethods.push('setOtpServiceFailure');
+    requireAdapterMethods(adapter, requiredMethods);
     const database = await adapterCall('assertTestDatabase');
     if (database?.isTestDatabase !== true || database.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}". No API tests were run.`);
@@ -419,10 +427,13 @@ afterAll(async () => {
 
 describe(`Target ${config.targetName} - Week 1`, () => {
     describe.each(groups)('Week 1 $prefix API cases', ({ cases }) => {
-        test.each(cases)('$id - $title', async ({ id, expected }) => {
-            const response = await runCase(id);
-            if (expected !== 'NA') expectCode(response, expected);
-        });
+        for (const item of cases) {
+            const caseTest = config.hooksEnabled || item.id !== 'W1-FPW-09' ? test : test.skip;
+            caseTest(`${item.id} - ${item.title}`, async () => {
+                const response = await runCase(item.id);
+                if (item.expected !== 'NA') expectCode(response, item.expected);
+            });
+        }
     });
 });
 

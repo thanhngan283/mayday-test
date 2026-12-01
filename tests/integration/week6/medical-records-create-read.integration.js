@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -383,9 +384,13 @@ async function authCase(kind, method, endpoint, body, account, extras = {}) {
         return api(method, endpoint, body, { ...extras, token });
     }
     if (kind === 'logout') {
-        const signedIn = await login(account);
-        expectCode(await api('post', '/api/auth/logout', {}, { token: signedIn.token }), OK);
-        return api(method, endpoint, body, { ...extras, token: signedIn.token });
+        const logoutAccount = await registerAccount(
+            `logout-${account.role}`,
+            account.role,
+            roles[account.role]
+        );
+        expectCode(await api('post', '/api/auth/logout', {}, { token: logoutAccount.token }), OK);
+        return api(method, endpoint, body, { ...extras, token: logoutAccount.token });
     }
     throw new Error(`Unknown Week 6 auth case "${kind}".`);
 }
@@ -1149,6 +1154,11 @@ async function cleanupAccounts() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'prepareWeek6MedicalRecord', 'getExpiredToken', 'cleanupWeek6Fixtures',
+        'deleteUser', 'prepareWeek6Fixtures'
+    ]);
     // Existing adapter hook contracts used here:
     // assertTestDatabase({ expectedDatabaseName }) returns
     //   { isTestDatabase: true, databaseName: expectedDatabaseName } after inspecting its actual

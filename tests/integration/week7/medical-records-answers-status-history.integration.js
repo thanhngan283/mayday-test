@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -544,7 +545,9 @@ async function runAnswersWrite(number) {
         })]), OK);
         const response = await putAnswers(id, [
             answer(fixture.questions.text, { answer_text: 'replaced' }),
-            answer(fixture.questions.text, { answer_text: 'new one' }),
+            answer(fixture.questions.choice, {
+                question_option_id: Number(fixture.questions.choice.question_option_id)
+            }),
             answer(fixture.questions.json, { answer_value: { ok: true } })
         ]);
         expectCode(response, OK);
@@ -1152,6 +1155,11 @@ async function cleanupCaseFixtures() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'prepareWeek7MedicalRecord', 'getExpiredToken', 'deleteUser',
+        'cleanupWeek7Fixtures', 'prepareWeek7Fixtures'
+    ]);
     // Adapter contracts: assertTestDatabase inspects the actual backend DB connection;
     // getRoleIds returns positive admin/patient/doctor/nurse IDs; promoteUser changes only
     // the just-signed-up user's role; deleteUser removes only the exact phone supplied;

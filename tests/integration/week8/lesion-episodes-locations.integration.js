@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -993,8 +994,8 @@ async function runEpisodeEdit(number) {
         expectCode(last, OK);
         const detail = await getEpisode(episodeId);
         expectCode(detail, OK);
-        expect(detail.data.medication_taken_ago).toBe(completeEpisodeFields.medication_taken_ago);
-        expect(detail.data.medication_unit).toBe(completeEpisodeFields.medication_unit);
+        expect(dataOf(detail).medication_taken_ago).toBe(completeEpisodeFields.medication_taken_ago);
+        expect(dataOf(detail).medication_unit).toBe(completeEpisodeFields.medication_unit);
         return last;
     }
     if (number === 3) {
@@ -2110,6 +2111,11 @@ async function cleanupAccounts() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'prepareWeek8LesionPhoto', 'getExpiredToken', 'cleanupWeek8Fixtures',
+        'deleteUser', 'prepareWeek7Fixtures', 'cleanupWeek7Fixtures'
+    ]);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);

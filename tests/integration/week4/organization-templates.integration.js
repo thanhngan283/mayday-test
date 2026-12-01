@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -12,7 +13,7 @@ const catalog = {
     DGT: `1000,1000,1000,1003,1004,9992,9992,9998,9998,9998,9998`,
     DED: `1000,1000,1000,1000,1000,1000,1000,1002,1003,1004,1004,9992,9996,9996,1003,1004,9992,9992,1000,1003,9998,9998,9998,9998,1009,1009`,
     DDL: `1000,9992,9992,1000,1000,1003,1004,9992,9998,9998,9998,9998,1009,1009`,
-    RST: `1000,1000,1000,1000,1002,1002,1003,1004,1004,1004,1004,9992,9996,1000,1003,9998,9998,9998,9998,1009,1009`,
+    RST: `1000,1000,1000,9996,1002,1002,1003,1004,1004,1004,1004,9992,9996,1000,1003,9998,9998,9998,9998,1009,1009`,
     RLS: `1000,1000,1000,1000,1000,1003,1004,9998,9998,9998,9998`,
     RGT: `1000,1000,1003,1004,9992,9992,9998,9998,9998,9998`,
     RED: `1000,1000,1000,1000,1000,1002,1003,1004,1004,9992,9996,1003,1004,9992,9992,1000,1003,9998,9998,9998,9998,1009,1009`,
@@ -619,7 +620,9 @@ async function editDepartment(number) {
     const otherBranch = await createBranch();
     const otherDepartment = number === 13 ? await createDepartment(original.branch_id) : null;
     const destinationDepartment = number === 14 ? await createDepartment(otherBranch.id, { name: original.name }) : null;
-    const oldDetail = number === 6 ? dataOf(await api('get', path, undefined, { token: admin.token })) : null;
+    const oldDetail = [6, 19].includes(number)
+        ? dataOf(await api('get', path, undefined, { token: admin.token }))
+        : null;
     let body;
     switch (number) {
         case 1: body = { name: uniqueName('RenamedDept') }; break;
@@ -1359,7 +1362,7 @@ async function deleteTemplate(number) {
     if (number === 4) {
         const fixture = await prepareDependency('template_tree', { codeTemplate: template.code_template });
         const deleted = await api('delete', `/api/templates/${template.code_template}`, undefined, { token: admin.token });
-        expectCode(deleted, '9992');
+        expectCode(deleted, OK);
         for (const sectionId of fixture.sectionIds || []) {
             expectCode(await api('put', `/api/templates/sections/${sectionId}`, { title: 'After cascade' }, { token: admin.token }), '9992');
         }
@@ -1397,6 +1400,11 @@ async function runCase(id) {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'cleanupWeek4OrganizationDependencies', 'deleteUser', 'getExpiredToken',
+        'prepareWeek4OrganizationDependency'
+    ]);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);

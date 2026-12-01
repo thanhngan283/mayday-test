@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -1219,6 +1220,14 @@ async function runEligibility(n) {
     const endpoint = '/api/uas7-scores/eligibility';
     if (n >= 7 && n <= 10) return authCase(n === 7 ? 'missing' : n === 8 ? 'invalid' : n === 9 ? 'expired' : 'logout', 'get', endpoint, undefined, accounts.patientA);
     if (n >= 11) return api('get', endpoint, undefined, { token: accounts[n === 11 ? 'doctor' : n === 12 ? 'nurse' : 'admin'].token });
+    if (n === 6) {
+        let response;
+        for (const account of [accounts.doctor, accounts.nurse, accounts.admin]) {
+            response = await api('get', endpoint, undefined, { token: account.token });
+            expectCode(response, '1009');
+        }
+        return response;
+    }
     if (n === 1) {
         const id = await createRecord(accounts.patientA, accounts.doctor);
         const response = await api('get', endpoint, undefined, { token: accounts.patientA.token });
@@ -1364,7 +1373,8 @@ async function runScoreList(n, kind) {
         await createScore(secondRecord, owner, { score_date: new Date(Date.now() - 86400000).toISOString().slice(0, 10) });
     }
     const patientId = n === 6 || (isWeek && n === 13) ? 'abc' : owner.userId;
-    const actor = n === 2 ? accounts.doctor : n === 5 || (isWeek && n === 9) ? accounts.patientA : owner;
+    const actor = n === 2 ? accounts.doctor :
+        n === 5 || (isWeek && [9, 12].includes(n)) ? accounts.patientA : owner;
     const query = isWeek && n === 2 ? { start_date: new Date().toISOString().slice(0, 10) } : undefined;
     const response = await api('get', `${endpoint}/${patientId}`, undefined, { token: actor.token, query });
     if (String(response?.body?.code) === OK && n === 1) {
@@ -1459,6 +1469,12 @@ async function cleanupAfterEach() {
 }
 
 beforeAll(async () => {
+    const requiredMethods = [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'getExpiredToken', 'deleteUser', 'prepareWeek7Fixtures', 'cleanupWeek7Fixtures'
+    ];
+    if (config.hooksEnabled) requiredMethods.push('setMinioFailure');
+    requireAdapterMethods(adapter, requiredMethods);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);
@@ -1509,7 +1525,10 @@ afterAll(async () => {
 
 describe('Week 9 image attachments, lesion photos, answer images, and UAS7', () => {
     for (const testCase of allCases) {
-        test(`${testCase.id} [${testCase.expected}] ${testCase.title}`, async () => {
+        const caseTest = config.hooksEnabled || testCase.prefix !== 'ATU' || testCase.number !== 15
+            ? test
+            : test.skip;
+        caseTest(`${testCase.id} [${testCase.expected}] ${testCase.title}`, async () => {
             const response = await runCase(testCase);
             if (testCase.prefix === 'ATV' && [1, 2].includes(testCase.number)) {
                 expect(response.status).toBe(200);
@@ -1518,10 +1537,6 @@ describe('Week 9 image attachments, lesion photos, answer images, and UAS7', () 
             }
             if (testCase.prefix === 'PHX' && testCase.number === 3) {
                 expect(response.status).toBe(200);
-                return;
-            }
-            if (testCase.prefix === 'ATV' || testCase.prefix === 'PHX' && testCase.number === 3) {
-                expect(response.status).toBe(Number(testCase.expected));
                 return;
             }
             expectCode(response, testCase.expected);

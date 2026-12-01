@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const request = require('supertest');
 const { loadIntegrationConfig } = require('../support/config');
+const { requireAdapterMethods } = require('../support/adapter-validation');
 
 const config = loadIntegrationConfig();
 const adapter = require(config.adapterPath);
@@ -991,7 +992,7 @@ async function runQuestionEdit(number) {
         expect(findQuestion(await templateDetail(template.code), question.id)).toBeUndefined();
         return api('put', questionEditPath(question.id), { question_text: 'After delete' }, { token: admin.token });
     }
-    const { template, section, question } = [3, 4, 5, 11, 12, 13].includes(number)
+    const { template, section, question } = [3, 4, 5, 12, 13].includes(number)
         ? await createQuestionFixture('radio')
         : await createQuestionFixture();
     const endpoint = questionEditPath(question.id);
@@ -1218,6 +1219,10 @@ async function cleanupAccounts() {
 }
 
 beforeAll(async () => {
+    requireAdapterMethods(adapter, [
+        'assertTestDatabase', 'getRoleIds', 'resetTestHooks', 'promoteUser',
+        'prepareWeek5TemplateUsage', 'getExpiredToken', 'cleanupWeek5Fixtures', 'deleteUser'
+    ]);
     const db = await adapterCall('assertTestDatabase');
     if (db?.isTestDatabase !== true || db.databaseName !== config.databaseName) {
         throw new Error(`Adapter did not confirm isolated test database "${config.databaseName}".`);

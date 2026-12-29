@@ -1,100 +1,222 @@
+import crypto from 'crypto';
 import { apiClients } from '../clients/apiClient';
 import { ENV } from '../config/env';
+import type { ActorSession, LoginResponseData, MultiRoleSessions } from '../types/api.types';
 import { TeardownRegistry } from './teardownRegistry';
 
-export interface TestActorSession {
-  token: string;
-  userId: number;
-  phone: string;
-  roleId?: number | string;
-}
+let seqCounter = 0;
 
-export interface MultiRoleSessions {
-  admin: TestActorSession;
-  doctor: TestActorSession;
-  secondDoctor: TestActorSession;
-  patient: TestActorSession;
-  otherPatient: TestActorSession;
-}
-
-/**
- * Sinh số điện thoại hợp lệ chuẩn Việt Nam (đầu số 03, 05, 07, 08, 09 + 8 chữ số)
- * Đảm bảo tính duy nhất giữa các lần chạy test.
- */
 export function generateValidVnPhone(prefix: '03' | '05' | '07' | '08' | '09' = '09'): string {
-  const randomDigits = Math.floor(10000000 + Math.random() * 90000000).toString();
-  return `${prefix}${randomDigits}`;
+  seqCounter = (seqCounter + 1) % 1000;
+  const rand = Math.floor(10000 + Math.random() * 89999);
+  const seq = String(seqCounter).padStart(3, '0');
+  return `${prefix}${rand}${seq}`;
 }
 
-/**
- * Thực hiện đăng nhập qua API thật của Tuần 1 (POST /api/auth/login) để lấy JWT Token động.
- */
-export async function loginActor(phone: string, password: string): Promise<TestActorSession> {
-  const res = await apiClients.auth.post('/api/auth/login', { phone, password });
-  const data = res.body?.data;
+export function uniqueTag(prefix = 'qa'): string {
+  seqCounter += 1;
+  return `${prefix}_${Date.now()}_${seqCounter}`;
+}
+
+export function randomUuid(): string {
+  return crypto.randomUUID();
+}
+
+export function emptyActorSession(): ActorSession {
   return {
-    token: data?.token || '',
-    userId: Number(data?.user_info?.user_id || 0),
-    phone,
-    roleId: data?.user_info?.role_id,
+    token: '',
+    refreshToken: '',
+    userId: 0,
+    personId: 0,
+    username: '',
+    phone: '',
+    password: '',
   };
 }
 
-/**
- * Tạo mới một tài khoản Bệnh nhân qua API thật Tuần 1 (POST /api/auth/signup),
- * sau đó gọi API Login để lấy Token và đăng ký vào TeardownRegistry để xóa khi kết thúc.
- */
-export async function createAndLoginPatient(
+export async function loginActor(loginIdentifier: string, password: string): Promise<ActorSession> {
+  const res = await apiClients.auth.post('/api/v1/auth/login', {
+    login_identifier: loginIdentifier,
+    password,
+  });
+  const data = res.body?.data as LoginResponseData | undefined;
+  const user = data?.user;
+  return {
+    token: data?.access_token || '',
+    refreshToken: data?.refresh_token || '',
+    userId: Number(user?.user_id || 0),
+    personId: Number(user?.person_id || 0),
+    username: user?.username || loginIdentifier,
+    phone: user?.phone_number || loginIdentifier,
+    password,
+    roleId: user?.role_id,
+    roleName: user?.role_name,
+  };
+}
+
+export async function registerAndLoginPatient(
   teardown: TeardownRegistry,
-  adminTokenForCleanup?: string,
-  customName = 'Bệnh Nhân Kiểm Thử Tự Động'
-): Promise<TestActorSession> {
+  adminToken?: string,
+  fullName = 'Bệnh Nhân Kiểm Thử Suite 2'
+): Promise<ActorSession> {
   const phone = generateValidVnPhone('09');
+  const username = `pt_${uniqueTag('u')}`;
   const password = 'PatientTest@123';
 
-  const signupRes = await apiClients.auth.post('/api/auth/signup', {
-    full_name: customName,
-    phone,
+  const regRes = await apiClients.auth.post('/api/v1/auth/register', {
+    full_name: fullName,
+    phone_number: phone,
+    username,
     password,
-    gender: 'female',
+    confirm_password: password,
+    date_of_birth: '1995-05-15',
+    gender: 'Nam',
+    province_city: 'Hà Nội',
+    ward_commune: 'Phương Mai',
+    street_address: '78 Giải Phóng',
   });
 
-  const createdUserId = Number(signupRes.body?.data?.user_id || 0);
-  if (createdUserId && adminTokenForCleanup) {
-    teardown.registerUser(createdUserId, adminTokenForCleanup);
+  const userId = Number(regRes.body?.data?.user_id || 0);
+  const personId = Number(regRes.body?.data?.person_id || 0);
+
+  if (userId && adminToken) {
+    teardown.registerUserDeactivate(userId, adminToken);
   }
 
-  const session = await loginActor(phone, password);
+  if (!userId) {
+    return {
+      ...emptyActorSession(),
+      username,
+      phone,
+      password,
+    };
+  }
+
+  const session = await loginActor(username, password);
   return {
     ...session,
-    userId: session.userId || createdUserId,
+    userId: session.userId || userId,
+    personId: session.personId || personId,
+    phone: session.phone || phone,
+  };
+}
+
+export async function createAndLoginStaff(
+  teardown: TeardownRegistry,
+  adminToken: string,
+  roleId: number,
+  fullName = 'Nhân Viên Kiểm Thử Suite 2'
+): Promise<ActorSession> {
+  if (!adminToken) return emptyActorSession();
+
+  const phone = generateValidVnPhone('08');
+  const username = `st_${roleId}_${uniqueTag('u')}`;
+  const password = 'StaffTest@123';
+
+  const personRes = await apiClients.admin.post(
+    '/api/v1/admin/persons',
+    {
+      full_name: fullName,
+      phone_number: phone,
+      date_of_birth: '1990-03-20',
+      gender: 'Nu',
+      province_city: 'Hà Nội',
+      ward_commune: 'Đống Đa',
+      street_address: '123 Đường Giải Phóng',
+    },
+    { token: adminToken }
+  );
+
+  const personId = Number(personRes.body?.data?.person_id || 0);
+  if (!personId) {
+    return { ...emptyActorSession(), username, phone, password, roleId };
+  }
+
+  await apiClients.admin.post(
+    '/api/v1/admin/staff',
+    {
+      person_id: personId,
+      branch_id: ENV.DEFAULT_BRANCH_ID,
+    },
+    { token: adminToken }
+  );
+
+  const userRes = await apiClients.admin.post(
+    '/api/v1/admin/users',
+    {
+      person_id: personId,
+      role_id: roleId,
+      username,
+      password,
+      is_active: true,
+    },
+    { token: adminToken }
+  );
+
+  const userId = Number(userRes.body?.data?.user_id || 0);
+  if (userId) {
+    teardown.registerUserDeactivate(userId, adminToken);
+  } else {
+    return { ...emptyActorSession(), personId, username, phone, password, roleId };
+  }
+
+  const session = await loginActor(username, password);
+  return {
+    ...session,
+    userId: session.userId || userId,
+    personId: session.personId || personId,
+    phone: session.phone || phone,
+    roleId: session.roleId || roleId,
   };
 }
 
 /**
- * Khởi tạo đầy đủ phiên đăng nhập cho các vai trò (Admin, Bác sĩ chính, Bác sĩ thứ 2, Bệnh nhân chính, Bệnh nhân phụ)
- * thông qua API thật ở Tuần 1 để truyền Token động cho các Tuần tiếp theo (Week 2 -> Week 10).
+ * Bootstraps live multi-role sessions against http://160.191.46.107:8090.
+ * Never throws in beforeAll if an optional dynamic role cannot be created.
  */
 export async function setupMultiRoleSessions(teardown: TeardownRegistry): Promise<MultiRoleSessions> {
-  // 1. Đăng nhập tài khoản Admin gốc từ cấu hình .env
-  const admin = await loginActor(ENV.CREDENTIALS.ADMIN.phone, ENV.CREDENTIALS.ADMIN.password);
+  let admin = emptyActorSession();
+  let doctor = emptyActorSession();
+  let secondDoctor = emptyActorSession();
+  let nurse = emptyActorSession();
+  let patient = emptyActorSession();
+  let otherPatient = emptyActorSession();
 
-  // 2. Đăng nhập Bác sĩ chính & Bác sĩ thứ 2 (để test kịch bản 1009 / 1010 bác sĩ khác tiếp nhận hoặc sửa bệnh án)
-  const doctor = await loginActor(ENV.CREDENTIALS.DOCTOR.phone, ENV.CREDENTIALS.DOCTOR.password);
-  const secondDoctor = await loginActor(
-    ENV.CREDENTIALS.SECOND_DOCTOR.phone,
-    ENV.CREDENTIALS.SECOND_DOCTOR.password
-  );
+  try {
+    admin = await loginActor(ENV.CREDENTIALS.ADMIN.identifier, ENV.CREDENTIALS.ADMIN.password);
+  } catch (err) {
+    console.warn('[SETUP WARNING] Admin login failed:', err);
+  }
 
-  // 3. Tạo động 2 Bệnh nhân mới qua API Signup & Login để dữ liệu test hoàn toàn độc lập, sạch sẽ
-  const patient = await createAndLoginPatient(teardown, admin.token, 'Nguyễn Văn A (BN Chính)');
-  const otherPatient = await createAndLoginPatient(teardown, admin.token, 'Trần Thị B (BN Phụ)');
+  try {
+    doctor = await loginActor(ENV.CREDENTIALS.DOCTOR.identifier, ENV.CREDENTIALS.DOCTOR.password);
+  } catch (err) {
+    console.warn('[SETUP WARNING] Doctor login failed:', err);
+  }
 
-  return {
-    admin,
-    doctor,
-    secondDoctor,
-    patient,
-    otherPatient,
-  };
+  try {
+    secondDoctor = await createAndLoginStaff(teardown, admin.token, ENV.ROLE_IDS.DOCTOR, 'BS. Phụ Kiểm Thử');
+  } catch (err) {
+    console.warn('[SETUP WARNING] Second doctor setup failed:', err);
+  }
+
+  try {
+    nurse = await createAndLoginStaff(teardown, admin.token, ENV.ROLE_IDS.NURSE, 'ĐD. Kiểm Thử');
+  } catch (err) {
+    console.warn('[SETUP WARNING] Nurse setup failed:', err);
+  }
+
+  try {
+    patient = await registerAndLoginPatient(teardown, admin.token, 'Nguyễn Văn A (BN Chính)');
+  } catch (err) {
+    console.warn('[SETUP WARNING] Primary patient setup failed:', err);
+  }
+
+  try {
+    otherPatient = await registerAndLoginPatient(teardown, admin.token, 'Trần Thị B (BN Phụ)');
+  } catch (err) {
+    console.warn('[SETUP WARNING] Secondary patient setup failed:', err);
+  }
+
+  return { admin, doctor, secondDoctor, nurse, patient, otherPatient };
 }

@@ -8,7 +8,7 @@ const config: Config = {
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
   testTimeout: 30000,
   verbose: true,
-  // Chạy tuần tự để đảm bảo tính toàn vẹn dữ liệu trên Real API & Database
+  // Run sequentially to preserve live backend/DB integrity during real API testing
   maxWorkers: 1,
   reporters: [
     'default',
@@ -17,7 +17,7 @@ const config: Config = {
       {
         publicPath: './reports',
         filename: 'test-report.html',
-        pageTitle: 'Dr.Mayday Real API Automation Test Report (10 Weeks)',
+        pageTitle: 'Dr.Mayday Backend v1 (Swagger 172 APIs) — Test Suite 2 Report',
         expand: true,
         openReport: false,
         hideIcon: false,

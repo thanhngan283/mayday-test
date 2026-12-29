@@ -1,36 +1,73 @@
-export interface StandardApiResponse<T = any> {
-  code: string | number;
+export interface FieldError {
+  field: string;
+  reason: string;
+  [key: string]: unknown;
+}
+
+export interface BaseResponse<T = unknown> {
+  code: string;
   message: string;
   data?: T;
-  count?: number | string;
+}
+
+export interface PageData<T = unknown> {
+  items: T[];
+  page?: number;
+  limit?: number;
+  total?: number;
+  total_items?: number;
+  total_pages?: number;
+}
+
+export interface UserInfo {
+  user_id: number;
+  person_id: number;
+  username: string;
+  full_name?: string;
+  phone_number?: string;
+  role_id?: number;
+  role_name?: string;
+  is_active?: boolean;
+  branch_id?: number | null;
 }
 
 export interface LoginResponseData {
-  token: string;
-  user_info: {
-    user_id: number | string;
-    full_name: string;
-    display_name?: string;
-    phone: string;
-    role_id: number | string;
-  };
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  refresh_token: string;
+  refresh_expires_in: number;
+  user: UserInfo;
 }
 
-export interface SignupResponseData {
+export interface RegisterPatientData {
   user_id: number;
+  person_id: number;
+  username: string;
   full_name: string;
-  phone: string;
-  gender?: 'male' | 'female' | 'other';
-  role_id: number | string;
-  is_active: number;
+  phone_number: string;
+  role_name: string;
+  is_active: boolean;
   created_at: string;
 }
 
-export interface StaffResponseData {
-  user_id: number;
-  full_name: string;
-  role_id: number;
-  branch_id: number;
-  department_id: number;
-  room_id?: number | null;
+export interface ActorSession {
+  token: string;
+  refreshToken: string;
+  userId: number;
+  personId: number;
+  username: string;
+  phone: string;
+  password: string;
+  roleId?: number;
+  roleName?: string;
+}
+
+export interface MultiRoleSessions {
+  admin: ActorSession;
+  doctor: ActorSession;
+  secondDoctor: ActorSession;
+  nurse: ActorSession;
+  patient: ActorSession;
+  otherPatient: ActorSession;
 }

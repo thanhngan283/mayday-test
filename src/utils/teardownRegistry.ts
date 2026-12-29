@@ -6,9 +6,8 @@ export interface CleanupTask {
 }
 
 /**
- * TeardownRegistry quản lý danh sách các tài nguyên được tạo ra trên Database thực tế
- * trong quá trình chạy Setup/Test và tự động gọi các API DELETE tương ứng theo thứ tự LIFO
- * (Last-In-First-Out) để tránh lỗi khóa ngoại (RESTRICT/FOREIGN KEY) và trả DB về trạng thái sạch.
+ * LIFO TeardownRegistry: deletes created child resources before parent resources
+ * to respect foreign-key constraints and leave the live database clean.
  */
 export class TeardownRegistry {
   private tasks: CleanupTask[] = [];
@@ -23,108 +22,138 @@ export class TeardownRegistry {
     }
   }
 
-  public registerMedicalRecord(recordId: number | string, adminToken: string): void {
-    this.register(`DELETE Medical Record ID=${recordId}`, async () => {
-      await apiClients.medrec.delete(`/api/medical_records/${recordId}`, { token: adminToken });
+  public registerUserDeactivate(userId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/admin/users/${userId}`, async () => {
+      await apiClients.admin.delete(`/api/v1/admin/users/${userId}`, { token: adminToken });
     });
   }
 
-  public registerTemplateQuestion(questionId: string, adminToken: string): void {
-    this.register(`DELETE Template Question ID=${questionId}`, async () => {
-      await apiClients.template.delete(`/api/templates/questions/${questionId}`, { token: adminToken });
+  public registerRole(roleId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/roles/${roleId}`, async () => {
+      await apiClients.rbac.delete(`/api/v1/roles/${roleId}`, { token: adminToken });
     });
   }
 
-  public registerTemplateSection(sectionId: number | string, adminToken: string): void {
-    this.register(`DELETE Template Section ID=${sectionId}`, async () => {
-      await apiClients.template.delete(`/api/templates/sections/${sectionId}`, { token: adminToken });
-    });
-  }
-
-  public registerTemplate(templateCode: string, adminToken: string): void {
-    this.register(`DELETE Template Code=${templateCode}`, async () => {
-      await apiClients.template.delete(`/api/templates/${templateCode}`, { token: adminToken });
-    });
-  }
-
-  public registerUser(userId: number | string, adminToken: string): void {
-    this.register(`DELETE User ID=${userId}`, async () => {
-      await apiClients.userRole.delete(`/api/admin/users/${userId}`, { token: adminToken });
-    });
-  }
-
-  public registerLesionPhoto(photoId: number | string, token: string): void {
-    this.register(`DELETE Lesion Photo ID=${photoId}`, async () => {
-      await apiClients.imageUas7.delete(`/api/lesion-photos/${photoId}`, { token });
-    });
-  }
-
-  public registerLesionLocation(locationId: number | string, token: string): void {
-    this.register(`DELETE Lesion Location ID=${locationId}`, async () => {
-      await apiClients.lesion.delete(`/api/lesion-locations/${locationId}`, { token });
-    });
-  }
-
-  public registerLesionEpisode(episodeId: number | string, token: string): void {
-    this.register(`DELETE Lesion Episode ID=${episodeId}`, async () => {
-      await apiClients.lesion.delete(`/api/lesion-episodes/${episodeId}`, { token });
-    });
-  }
-
-  public registerAnswerImage(answerImageId: number | string, token: string): void {
-    this.register(`DELETE Answer Image ID=${answerImageId}`, async () => {
-      await apiClients.imageUas7.delete(`/api/answer-images/${answerImageId}`, { token });
-    });
-  }
-
-  public registerImageAttachment(imageId: number | string, token: string): void {
-    this.register(`DELETE Image Attachment ID=${imageId}`, async () => {
-      await apiClients.imageUas7.delete(`/api/image-attachments/${imageId}`, { token });
-    });
-  }
-
-  public registerNotification(notificationId: number | string, token: string): void {
-    this.register(`DELETE Notification ID=${notificationId}`, async () => {
-      await apiClients.prescriptionLabNoti.delete(`/api/notifications/${notificationId}`, { token });
-    });
-  }
-
-  public registerRoom(roomId: number | string, adminToken: string): void {
-    this.register(`DELETE Room ID=${roomId}`, async () => {
-      await apiClients.template.delete(`/api/v1/rooms/${roomId}`, { token: adminToken });
-    });
-  }
-
-  public registerDepartment(departmentId: number | string, adminToken: string): void {
-    this.register(`DELETE Department ID=${departmentId}`, async () => {
-      await apiClients.template.delete(`/api/v1/departments/${departmentId}`, { token: adminToken });
+  public registerRolePermission(roleId: number | string, permissionId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/roles/${roleId}/permissions/${permissionId}`, async () => {
+      await apiClients.rbac.delete(`/api/v1/roles/${roleId}/permissions/${permissionId}`, { token: adminToken });
     });
   }
 
   public registerBranch(branchId: number | string, adminToken: string): void {
-    this.register(`DELETE Branch ID=${branchId}`, async () => {
-      await apiClients.orgPermission.delete(`/api/v1/branches/${branchId}`, { token: adminToken });
+    this.register(`DELETE /api/v1/branches/${branchId}`, async () => {
+      await apiClients.org.delete(`/api/v1/branches/${branchId}`, { token: adminToken });
     });
   }
 
-  public registerPermission(permissionId: number | string, adminToken: string): void {
-    this.register(`DELETE Permission ID=${permissionId}`, async () => {
-      await apiClients.orgPermission.delete(`/api/v1/permissions/${permissionId}`, { token: adminToken });
+  public registerClinic(clinicId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/clinics/${clinicId}`, async () => {
+      await apiClients.org.delete(`/api/v1/clinics/${clinicId}`, { token: adminToken });
     });
   }
 
-  /**
-   * Thực thi dọn dẹp theo thứ tự đảo ngược (LIFO) để xóa bản ghi con trước bản ghi cha.
-   */
+  public registerTemplate(templateId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/templates/${templateId}`, async () => {
+      await apiClients.template.delete(`/api/v1/templates/${templateId}`, { token });
+    });
+  }
+
+  public registerTemplateSection(sectionId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/templates/sections/${sectionId}`, async () => {
+      await apiClients.template.delete(`/api/v1/templates/sections/${sectionId}`, { token });
+    });
+  }
+
+  public registerTemplateQuestion(questionId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/templates/questions/${questionId}`, async () => {
+      await apiClients.template.delete(`/api/v1/templates/questions/${questionId}`, { token });
+    });
+  }
+
+  public registerMedicalRecord(recordId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/medical-records/${recordId}`, async () => {
+      await apiClients.medrec.delete(`/api/v1/medical-records/${recordId}`, { token });
+    });
+  }
+
+  public registerLesionEpisode(episodeId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/lesion-episodes/${episodeId}`, async () => {
+      await apiClients.lesion.delete(`/api/v1/lesion-episodes/${episodeId}`, { token });
+    });
+  }
+
+  public registerLesionLocation(locationId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/lesion-locations/${locationId}`, async () => {
+      await apiClients.lesion.delete(`/api/v1/lesion-locations/${locationId}`, { token });
+    });
+  }
+
+  public registerLesionPhoto(photoId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/lesion-photos/${photoId}`, async () => {
+      await apiClients.lesion.delete(`/api/v1/lesion-photos/${photoId}`, { token });
+    });
+  }
+
+  public registerLesionDetail(detailId: number | string, token: string, recordType?: string): void {
+    const path = recordType
+      ? `/api/v1/lesion-details/${recordType}/${detailId}`
+      : `/api/v1/lesion-details/${detailId}`;
+    this.register(`DELETE ${path}`, async () => {
+      await apiClients.lesion.delete(path, { token });
+    });
+  }
+
+  public registerAttachment(attachmentId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/attachments/${attachmentId}`, async () => {
+      await apiClients.prescriptionMedia.delete(`/api/v1/attachments/${attachmentId}`, { token });
+    });
+  }
+
+  public registerAnswerImage(answerImageId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/answer-images/${answerImageId}`, async () => {
+      await apiClients.template.delete(`/api/v1/answer-images/${answerImageId}`, { token });
+    });
+  }
+
+  public registerNotification(notificationId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/notifications/${notificationId}`, async () => {
+      await apiClients.prescriptionMedia.delete(`/api/v1/notifications/${notificationId}`, { token });
+    });
+  }
+
+  public registerMedicine(medicineId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/medicines/${medicineId}`, async () => {
+      await apiClients.catalog.delete(`/api/v1/medicines/${medicineId}`, { token: adminToken });
+    });
+  }
+
+  public registerTestType(testTypeId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/test-types/${testTypeId}`, async () => {
+      await apiClients.catalog.delete(`/api/v1/test-types/${testTypeId}`, { token: adminToken });
+    });
+  }
+
+  public registerWhealCharacteristic(characteristicId: number | string, adminToken: string): void {
+    this.register(`DELETE /api/v1/wheal-characteristics/${characteristicId}`, async () => {
+      await apiClients.catalog.delete(`/api/v1/wheal-characteristics/${characteristicId}`, { token: adminToken });
+    });
+  }
+
+  public registerStimulationTestResult(resultId: number | string, token: string): void {
+    this.register(`DELETE /api/v1/stimulation-test-results/${resultId}`, async () => {
+      await apiClients.clinical.delete(`/api/v1/stimulation-test-results/${resultId}`, { token });
+    });
+  }
+
   public async cleanupAll(): Promise<void> {
-    const reversedTasks = [...this.tasks].reverse();
+    const reversed = [...this.tasks].reverse();
     this.tasks = [];
 
-    for (const task of reversedTasks) {
+    for (const task of reversed) {
       try {
         await task.execute();
       } catch (err) {
-        console.warn(`[TEARDOWN WARNING] Failed to execute "${task.description}":`, err);
+        console.warn(`[TEARDOWN WARNING] Failed "${task.description}":`, err);
       }
     }
   }

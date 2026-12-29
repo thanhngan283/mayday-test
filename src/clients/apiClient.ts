@@ -2,9 +2,8 @@ import request, { Response, Test } from 'supertest';
 import { ENV, getBaseUrl, ServiceModule } from '../config/env';
 
 /**
- * Real API Client sử dụng Supertest kết nối trực tiếp tới hệ thống Backend thực tế.
- * TUYỆT ĐỐI KHÔNG sử dụng bất kỳ thư viện mocking nào (Zero Mocking).
- * Hỗ trợ Dynamic Base URL cho từng phân hệ và ghi log chi tiết phục vụ báo cáo HTML.
+ * Real API Client powered by Supertest connecting directly to the live Dr.Mayday v1 server.
+ * Zero Mocking: every call sends a real HTTP request and logs [API TRACE] for jest-html-reporters.
  */
 export class RealApiClient {
   private readonly baseUrl: string;
@@ -19,10 +18,24 @@ export class RealApiClient {
     return this.baseUrl;
   }
 
+  public resolveEndpoint(endpoint: string): string {
+    if (this.baseUrl.endsWith('/api/v1')) {
+      if (endpoint.startsWith('/api/v1/')) {
+        return endpoint.slice('/api/v1'.length);
+      }
+      if (endpoint === '/api/v1') {
+        return '';
+      }
+      if (endpoint.startsWith('/api/')) {
+        return endpoint.slice('/api'.length);
+      }
+    }
+    return endpoint;
+  }
+
   private applyCommonHeaders(req: Test, token?: string, customHeaders?: Record<string, string>): Test {
     req.set('Accept', 'application/json');
     if (token !== undefined) {
-      // Cho phép truyền chuỗi rỗng hoặc token sai format để test kịch bản 9998
       const authHeader = token.startsWith('Bearer ') || token === '' ? token : `Bearer ${token}`;
       if (authHeader !== '') {
         req.set('Authorization', authHeader);
@@ -46,7 +59,6 @@ export class RealApiClient {
       httpStatus: res.status,
       responseBody: res.body,
     };
-    // console.info được jest-html-reporters thu thập vào mục Console Log của từng Test Case
     console.info(`[API TRACE] ${JSON.stringify(summary)}`);
   }
 
@@ -54,64 +66,87 @@ export class RealApiClient {
     endpoint: string,
     options?: { token?: string; query?: Record<string, any>; headers?: Record<string, string> }
   ): Promise<Response> {
-    const req = request(this.baseUrl).get(endpoint);
+    const resolved = this.resolveEndpoint(endpoint);
+    const req = request(this.baseUrl).get(resolved);
     this.applyCommonHeaders(req, options?.token, options?.headers);
     if (options?.query) {
       req.query(options.query);
     }
     const res = await req;
-    this.logExchange('GET', endpoint, options?.query, res);
+    this.logExchange('GET', resolved, options?.query, res);
     return res;
   }
 
   public async post(
     endpoint: string,
-    body?: string | Record<string, any>,
-    options?: { token?: string; headers?: Record<string, string> }
+    body?: string | Record<string, any> | any[],
+    options?: { token?: string; query?: Record<string, any>; headers?: Record<string, string> }
   ): Promise<Response> {
-    const req = request(this.baseUrl).post(endpoint);
+    const resolved = this.resolveEndpoint(endpoint);
+    const req = request(this.baseUrl).post(resolved);
     if (typeof body === 'string') {
-      // Phục vụ test case gửi malformed JSON string để kiểm tra mã lỗi 1003
       req.set('Content-Type', 'application/json');
     }
     this.applyCommonHeaders(req, options?.token, options?.headers);
+    if (options?.query) {
+      req.query(options.query);
+    }
     const res = body !== undefined ? await req.send(body) : await req.send({});
-    this.logExchange('POST', endpoint, body, res);
+    this.logExchange('POST', resolved, body, res);
     return res;
   }
 
   public async put(
     endpoint: string,
-    body?: string | Record<string, any>,
-    options?: { token?: string; headers?: Record<string, string> }
+    body?: string | Record<string, any> | any[],
+    options?: { token?: string; query?: Record<string, any>; headers?: Record<string, string> }
   ): Promise<Response> {
-    const req = request(this.baseUrl).put(endpoint);
+    const resolved = this.resolveEndpoint(endpoint);
+    const req = request(this.baseUrl).put(resolved);
     if (typeof body === 'string') {
       req.set('Content-Type', 'application/json');
     }
     this.applyCommonHeaders(req, options?.token, options?.headers);
+    if (options?.query) {
+      req.query(options.query);
+    }
     const res = body !== undefined ? await req.send(body) : await req.send({});
-    this.logExchange('PUT', endpoint, body, res);
+    this.logExchange('PUT', resolved, body, res);
     return res;
   }
 
   public async patch(
     endpoint: string,
-    body?: string | Record<string, any>,
-    options?: { token?: string; headers?: Record<string, string> }
+    body?: string | Record<string, any> | any[],
+    options?: { token?: string; query?: Record<string, any>; headers?: Record<string, string> }
   ): Promise<Response> {
-    const req = request(this.baseUrl).patch(endpoint);
+    const resolved = this.resolveEndpoint(endpoint);
+    const req = request(this.baseUrl).patch(resolved);
     if (typeof body === 'string') {
       req.set('Content-Type', 'application/json');
     }
     this.applyCommonHeaders(req, options?.token, options?.headers);
+    if (options?.query) {
+      req.query(options.query);
+    }
     const res = body !== undefined ? await req.send(body) : await req.send({});
-    this.logExchange('PATCH', endpoint, body, res);
+    this.logExchange('PATCH', resolved, body, res);
     return res;
   }
 
-  public raw() {
-    return request(this.baseUrl);
+  public async delete(
+    endpoint: string,
+    options?: { token?: string; query?: Record<string, any>; body?: Record<string, any>; headers?: Record<string, string> }
+  ): Promise<Response> {
+    const resolved = this.resolveEndpoint(endpoint);
+    const req = request(this.baseUrl).delete(resolved);
+    this.applyCommonHeaders(req, options?.token, options?.headers);
+    if (options?.query) {
+      req.query(options.query);
+    }
+    const res = options?.body ? await req.send(options.body) : await req;
+    this.logExchange('DELETE', resolved, options?.body ?? options?.query, res);
+    return res;
   }
 
   public async uploadFile(
@@ -120,10 +155,22 @@ export class RealApiClient {
     fileBuffer: Buffer,
     filename: string,
     fields?: Record<string, any>,
-    options?: { token?: string; headers?: Record<string, string> }
+    options?: {
+      method?: 'POST' | 'PUT';
+      contentType?: string;
+      token?: string;
+      query?: Record<string, any>;
+      headers?: Record<string, string>;
+    }
   ): Promise<Response> {
-    const req = request(this.baseUrl).post(endpoint);
+    const resolved = this.resolveEndpoint(endpoint);
+    const method = options?.method || 'POST';
+    const agent = request(this.baseUrl);
+    const req = method === 'PUT' ? agent.put(resolved) : agent.post(resolved);
     this.applyCommonHeaders(req, options?.token, options?.headers);
+    if (options?.query) {
+      req.query(options.query);
+    }
     if (fields) {
       for (const [key, val] of Object.entries(fields)) {
         if (val !== undefined && val !== null) {
@@ -131,36 +178,33 @@ export class RealApiClient {
         }
       }
     }
-    req.attach(fieldName, fileBuffer, { filename, contentType: 'image/png' });
+    req.attach(fieldName, fileBuffer, {
+      filename,
+      contentType: options?.contentType || 'image/png',
+    });
     const res = await req;
-    this.logExchange('POST [MULTIPART]', endpoint, { filename, fields }, res);
+    this.logExchange(`${method} [MULTIPART]`, resolved, { filename, fieldName, fields }, res);
     return res;
   }
 
-  public async delete(
-    endpoint: string,
-    options?: { token?: string; body?: Record<string, any>; headers?: Record<string, string> }
-  ): Promise<Response> {
-    const req = request(this.baseUrl).delete(endpoint);
-    this.applyCommonHeaders(req, options?.token, options?.headers);
-    const res = options?.body ? await req.send(options.body) : await req;
-    this.logExchange('DELETE', endpoint, options?.body, res);
-    return res;
+  public raw() {
+    return request(this.baseUrl);
   }
 }
 
 export const apiClients = {
   auth: new RealApiClient('AUTH'),
-  userRole: new RealApiClient('USER_ROLE'),
-  orgPermission: new RealApiClient('ORG_PERMISSION'),
-  orgFacility: new RealApiClient('ORG_PERMISSION'),
+  profile: new RealApiClient('PROFILE'),
+  admin: new RealApiClient('ADMIN'),
+  rbac: new RealApiClient('RBAC'),
+  org: new RealApiClient('ORG'),
+  triage: new RealApiClient('TRIAGE'),
   template: new RealApiClient('TEMPLATE'),
   medrec: new RealApiClient('MEDREC'),
-  medRec: new RealApiClient('MEDREC'),
+  exam: new RealApiClient('EXAM'),
   lesion: new RealApiClient('LESION'),
-  imageUas7: new RealApiClient('IMAGE_UAS7'),
-  lesionUas7: new RealApiClient('IMAGE_UAS7'),
-  prescriptionLabNoti: new RealApiClient('PRESCRIPTION_LAB_NOTI'),
-  clinicalNotify: new RealApiClient('PRESCRIPTION_LAB_NOTI'),
-  ai: new RealApiClient('AI_SERVICE'),
+  diary: new RealApiClient('DIARY'),
+  clinical: new RealApiClient('CLINICAL'),
+  prescriptionMedia: new RealApiClient('PRESCRIPTION_MEDIA'),
+  catalog: new RealApiClient('CATALOG'),
 };

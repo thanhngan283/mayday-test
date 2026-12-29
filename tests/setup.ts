@@ -1,10 +1,6 @@
-import { ENV } from '../src/config/env';
+import dotenv from 'dotenv';
+import path from 'path';
 
-jest.setTimeout(ENV.API_TIMEOUT_MS + 15000);
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-beforeAll(() => {
-  console.info('====================================================================');
-  console.info('[DR.MAYDAY REAL API TEST SUITE] Zero-Mocking Mode Activated');
-  console.info(`[BASE URLS] AUTH=${ENV.BASE_URLS.AUTH} | MEDREC=${ENV.BASE_URLS.MEDREC}`);
-  console.info('====================================================================');
-});
+jest.setTimeout(30000);
